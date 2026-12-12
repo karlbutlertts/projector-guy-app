@@ -27,7 +27,7 @@ public class A5SetupActivity extends Activity {
  private static final String BASE="https://raw.githubusercontent.com/karlbutlertts/xbj-apk-store/main/apks/";
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
   if(!android.os.Build.DEVICE.startsWith("pioneer5") || (!getIntent().getBooleanExtra("setup_after_selection",false) && !(BuildConfig.DEBUG && getIntent().getBooleanExtra("care_preview",false)))) { startActivity(new Intent(this,MainActivity.class));finish();return; }
-  if(getSharedPreferences("a5_setup",0).getBoolean("complete",false) && !getIntent().getBooleanExtra("setup_endcard",false) && !(BuildConfig.DEBUG && getIntent().getBooleanExtra("care_preview",false))) {
+  if(getSharedPreferences("a5_setup",0).getBoolean("complete",false) && !getIntent().getBooleanExtra("setup_restart",false) && !getIntent().getBooleanExtra("setup_endcard",false) && !(BuildConfig.DEBUG && getIntent().getBooleanExtra("care_preview",false))) {
    startActivity(new Intent(this,MainActivity.class).putExtra("setup_destination","home"));finish();return;
   }
   getWindow().getDecorView().setSystemUiVisibility(5894);

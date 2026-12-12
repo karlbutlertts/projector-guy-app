@@ -99,3 +99,7 @@ On A5 Pro firmware where NewLink clears the accessibility service list at startu
 3. Restart the projector. Wait for startup to finish, then press **Menu** during full-screen playback. Projector Guy can stay closed.
 
 If the earlier **Projector Guy Picture Boot Helper** is installed, uninstall it once the in-app option is on so that only Projector Guy manages the shortcut. To stop restoring at boot, turn off the in-app switch. You can also revoke the optional grant with `adb shell pm revoke com.projectorguy.app android.permission.WRITE_SECURE_SETTINGS`.
+
+## Restart A5 Pro setup (2.15.7)
+
+On the A5 Pro, open Preferences → Run setup again → Start. This reopens the guide even after completion without clearing activation, app data or saved projector settings. Changes chosen inside the guide still apply normally. Older app versions must update first; this option is not shown on other projector models or in a plain browser.
