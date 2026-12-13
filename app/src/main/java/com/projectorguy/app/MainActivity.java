@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AppOpsManager;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.Intent;
@@ -82,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
     // automatically as soon as they come back, instead of leaving them to
     // figure out they need to relaunch the app and redo the whole flow.
     private File pendingUpdateApk = null;
+    private boolean awaitingInstallPermission = false;
 
     // Same idea as pendingUpdateApk, but for a split-APK bundle (see
     // installSplitApks()) — kept as a separate field since the two flows
@@ -118,6 +120,16 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            awaitingInstallPermission = savedInstanceState.getBoolean("awaitingInstallPermission", false);
+            String path = savedInstanceState.getString("pendingInstallFile");
+            if (path != null) pendingUpdateApk = new File(path);
+            ArrayList<String> paths = savedInstanceState.getStringArrayList("pendingInstallSplits");
+            if (paths != null) {
+                pendingUpdateSplitApks = new ArrayList<>();
+                for (String item : paths) pendingUpdateSplitApks.add(new File(item));
+            }
+        }
         if(android.os.Build.DEVICE.startsWith("pioneer5")) {
             android.content.SharedPreferences setup=getSharedPreferences("a5_setup",0);
             if(!setup.contains("schema")) {
@@ -137,9 +149,11 @@ public class MainActivity extends AppCompatActivity {
         updateStatusText = findViewById(R.id.updateStatusText);
         installHelpOverlay = findViewById(R.id.installHelpOverlay);
         installHelpContinueBtn = findViewById(R.id.installHelpContinueBtn);
+        installHelpContinueBtn.setFocusableInTouchMode(true);
         installHelpContinueBtn.setOnClickListener(v -> goToUnknownSourcesSettings());
         installTipOverlay = findViewById(R.id.installTipOverlay);
         installTipContinueBtn = findViewById(R.id.installTipContinueBtn);
+        installTipContinueBtn.setFocusableInTouchMode(true);
         installTipContinueBtn.setOnClickListener(v -> {
             // Disabled immediately so a double-tap can't fire this twice —
             // re-enabled in showInstallTip() next time this screen is shown.
@@ -566,7 +580,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void installApk(File apkFile) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+        if (!canInstallDownloadedApps()) {
             pendingUpdateApk = apkFile;
             // Explain what's about to happen in our own branding before
             // handing off to Android's own settings screen — that one lists
@@ -585,7 +599,7 @@ public class MainActivity extends AppCompatActivity {
             installHelpContinueBtn.post(() -> installHelpContinueBtn.requestFocus());
             return;
         }
-        showInstallTip(apkFile);
+        launchInstaller(apkFile);
     }
 
     /**
@@ -641,14 +655,47 @@ public class MainActivity extends AppCompatActivity {
         installTipContinueBtn.setScaleY(1f);
     }
 
+    /** Read both Android permission APIs: some projector firmware reports a stale PM result. */
+    private boolean canInstallDownloadedApps() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
+        if (getPackageManager().canRequestPackageInstalls()) return true;
+        try {
+            AppOpsManager ops = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            return ops != null && ops.checkOpNoThrow("android:request_install_packages",
+                    android.os.Process.myUid(), getPackageName()) == AppOpsManager.MODE_ALLOWED;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not verify install permission", e);
+            return false;
+        }
+    }
+
+    private void continuePendingInstall() {
+        File single = pendingUpdateApk;
+        List<File> splits = pendingUpdateSplitApks;
+        pendingUpdateApk = null;
+        pendingUpdateSplitApks = null;
+        installHelpOverlay.setVisibility(View.GONE);
+        if (single != null) launchInstaller(single);
+        else if (splits != null && !splits.isEmpty()) launchMultiInstaller(splits);
+    }
+
     private void goToUnknownSourcesSettings() {
+        // Permission may have changed while our help screen was visible.
+        if (canInstallDownloadedApps()) {
+            continuePendingInstall();
+            return;
+        }
         installHelpOverlay.setVisibility(View.GONE);
         updateOverlay.setVisibility(View.VISIBLE);
-        updateStatusText.setText("Opening settings…");
-        startActivitySafely(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + getPackageName())));
-        // Leave the overlay up — onResume() picks this back up as soon as
-        // they return from Settings, so it doesn't just quietly time out.
+        updateStatusText.setText("Enable Allow from this source, then press Back on your remote.");
+        awaitingInstallPermission = true;
+        if (!startActivitySafely(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getPackageName())))) {
+            awaitingInstallPermission = false;
+            updateOverlay.setVisibility(View.GONE);
+            installHelpOverlay.setVisibility(View.VISIBLE);
+            installHelpContinueBtn.post(() -> installHelpContinueBtn.requestFocus());
+        }
     }
 
     private void launchInstaller(File apkFile) {
@@ -757,14 +804,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void installSplitApks(List<File> apkFiles) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+        if (!canInstallDownloadedApps()) {
             pendingUpdateSplitApks = apkFiles;
             updateOverlay.setVisibility(View.GONE);
             installHelpOverlay.setVisibility(View.VISIBLE);
             installHelpContinueBtn.post(() -> installHelpContinueBtn.requestFocus());
             return;
         }
-        showInstallTip(apkFiles);
+        launchMultiInstaller(apkFiles);
     }
 
     /**
@@ -915,23 +962,18 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         Projector360Display.afterInstall(this);
-        // Deliberately NOT re-checking canRequestPackageInstalls() here. On
-        // this firmware it can still report the old "denied" result for a
-        // moment right after returning from Settings, even though the toggle
-        // already shows as on — which was forcing users to flip it off/on
-        // again just to get our cached read to catch up. The system
-        // installer does its own authoritative permission check regardless,
-        // so just hand off to it directly and let it be the judge (it shows
-        // its own blocked-install prompt if the permission genuinely isn't
-        // granted).
-        if (pendingUpdateApk != null) {
-            File apk = pendingUpdateApk;
-            pendingUpdateApk = null;
-            showInstallTip(apk);
-        } else if (pendingUpdateSplitApks != null) {
-            List<File> apks = pendingUpdateSplitApks;
-            pendingUpdateSplitApks = null;
-            showInstallTip(apks);
+        if (awaitingInstallPermission) {
+            awaitingInstallPermission = false;
+            // Give firmware a frame to refresh its permission state after Settings closes.
+            installHelpContinueBtn.postDelayed(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (canInstallDownloadedApps()) continuePendingInstall();
+                else {
+                    updateOverlay.setVisibility(View.GONE);
+                    installHelpOverlay.setVisibility(View.VISIBLE);
+                    installHelpContinueBtn.post(() -> installHelpContinueBtn.requestFocus());
+                }
+            }, 300);
         } else if (awaitingInstallerReturn) {
             // Back from the system installer with nothing left pending —
             // make sure no popup of ours is still showing over the store
@@ -970,5 +1012,12 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (webView != null) webView.saveState(outState);
+        outState.putBoolean("awaitingInstallPermission", awaitingInstallPermission);
+        if (pendingUpdateApk != null) outState.putString("pendingInstallFile", pendingUpdateApk.getAbsolutePath());
+        if (pendingUpdateSplitApks != null) {
+            ArrayList<String> paths = new ArrayList<>();
+            for (File file : pendingUpdateSplitApks) paths.add(file.getAbsolutePath());
+            outState.putStringArrayList("pendingInstallSplits", paths);
+        }
     }
 }

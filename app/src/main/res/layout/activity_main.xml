@@ -85,7 +85,7 @@
                 android:layout_marginStart="8dp"
                 android:layout_marginEnd="8dp"
                 android:gravity="center"
-                android:text="Android is about to show a permissions screen.\nThis projector already allows installs, so there's nothing to change there."
+                android:text="On the next screen, enable Allow from this source for Projector Guy.\nIf it is already on, leave it on."
                 android:textColor="@color/xbj_text2"
                 android:textSize="18sp"
                 android:lineSpacingExtra="4dp" />
@@ -113,7 +113,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
-                    android:text="Just press Back to return here"
+                    android:text="Then press Back on your remote"
                     android:textColor="#ffffff"
                     android:textSize="16sp"
                     android:textStyle="bold" />
