@@ -134,6 +134,8 @@ public class A5SetupActivity extends Activity {
  },"A5SetupInstall").start();}
  private void applyChoices(JSONObject choices,ProjectorOptimisation.SetupProgress progress)throws Exception{if(is360())new Projector360Optimisation(this).applySetup(choices,progress);else new ProjectorOptimisation(this).applySetup(choices,progress);}
  private class SetupBridge{
+  @JavascriptInterface public String edition(){return Projector360Edition.identify(Build.DEVICE,Build.HARDWARE,Projector360Optimisation.SystemProperty.get("ro.product.firmware"));}
+
   @JavascriptInterface public void openDeveloperOptions(){runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}});}
   @JavascriptInterface public String status(){return snapshot;}
   @JavascriptInterface public long freeMiB(){return new android.os.StatFs(android.os.Environment.getDataDirectory().getAbsolutePath()).getAvailableBytes()/(1024*1024);}
