@@ -777,6 +777,12 @@ public class AndroidBridge {
      * Returns true if a package is installed on this device.
      */
     @JavascriptInterface
+    public long installedVersionCode(String packageName) {
+        try { PackageInfo p=context.getPackageManager().getPackageInfo(packageName,0);return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode; }
+        catch(Exception e) { return -1; }
+    }
+
+    @JavascriptInterface
     public boolean isPackageInstalled(String packageName) {
         try {
             context.getPackageManager().getPackageInfo(packageName, 0);
