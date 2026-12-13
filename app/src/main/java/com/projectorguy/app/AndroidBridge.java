@@ -77,6 +77,14 @@ public class AndroidBridge {
         android.app.Activity a=(android.app.Activity)context;
         a.runOnUiThread(()->{a.startActivity(new Intent(a,A5SetupActivity.class).putExtra("setup_username",username).putExtra("setup_after_selection",true));a.finish();});
     }
+    @JavascriptInterface public boolean has360Optimisation(){return Projector360Optimisation.supported(context);}
+    @JavascriptInterface public void start360Setup(String username){open360Setup(username,false);}
+    @JavascriptInterface public void restart360Setup(String username){open360Setup(username,true);}
+    private void open360Setup(String username,boolean restart){
+      if(!has360Optimisation() || !(context instanceof android.app.Activity) || (!restart&&context.getSharedPreferences("360_setup",0).getBoolean("complete",false)))return;
+      android.app.Activity a=(android.app.Activity)context;
+      a.runOnUiThread(()->{a.startActivity(new Intent(a,A5SetupActivity.class).putExtra("setup_username",username).putExtra("setup_after_selection",true).putExtra("setup_restart",restart));a.finish();});
+    }
     @JavascriptInterface
     public boolean canRestartA5Setup() {
         return BuildConfig.A5_SETUP_ENABLED && Build.DEVICE.startsWith("pioneer5");

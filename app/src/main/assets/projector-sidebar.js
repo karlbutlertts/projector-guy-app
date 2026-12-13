@@ -92,6 +92,11 @@
       () => bridge.openNetworkSpeedChecker(),
       'M3 17a9 9 0 0 1 18 0 M12 17l5-7 M6 17h1 M17 17h1');
   }
+  if (typeof bridge.has360Optimisation === 'function' && bridge.has360Optimisation()) {
+    const prior = sidebar.querySelector('#sideOptimise'); if(prior) prior.hidden=true;
+    insertControl(tools,'side360Optimise','Optimise XBJ 360',()=>{bridge.showProjectorOptimisation('360');return true;},'M13 2 4 14h7l-1 8 10-13h-7z');
+    const setup=document.createElement('button');setup.type='button';setup.className=tools.className;setup.textContent='Set up my 360';setup.onclick=()=>bridge.restart360Setup(localStorage.getItem('xbj_username')||'');tools.before(setup);
+  }
   if (bridge.hasPictureSettings()) {
     const openPanel = () => bridge.openPictureAndSoundSettings();
     insertControl(tools, 'sidePictureSettings', 'Picture & Sound Settings', openPanel,

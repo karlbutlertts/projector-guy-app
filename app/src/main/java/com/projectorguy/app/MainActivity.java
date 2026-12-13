@@ -164,6 +164,14 @@ public class MainActivity extends AppCompatActivity {
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        // The 360 reports 213 dpi for its 1280x720 panel; use the A5's
+        // one-CSS-pixel-per-panel-pixel layout only inside this WebView.
+        if (Projector360Optimisation.supported(this)) {
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            webView.setInitialScale(Math.round(100f / getResources().getDisplayMetrics().density));
+        }
+
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
@@ -183,7 +191,7 @@ public class MainActivity extends AppCompatActivity {
         // LocalRemoteServer's class comment for why it can't just point
         // phones at the GitHub-hosted copy of remote.html.
         localRemoteServer = new LocalRemoteServer(this, androidBridge);
-        if (!"uiw4068pxm".equals(android.os.Build.DEVICE)) localRemoteServer.start();
+        if (!Projector360Optimisation.supported(this)) localRemoteServer.start();
 
         webView.setWebViewClient(new WebViewClient() {
             private boolean trusted(Uri uri) {
@@ -199,10 +207,21 @@ public class MainActivity extends AppCompatActivity {
                 if(BuildConfig.A5_SETUP_ENABLED && getIntent().hasExtra("setup_destination")) {
                     openCompletedSetupDestination(getIntent().getStringExtra("setup_destination"));
                 }
-                if(BuildConfig.A5_SETUP_ENABLED && !getIntent().hasExtra("setup_destination") && !getSharedPreferences("a5_setup",0).getBoolean("complete",false)) {
-                    view.evaluateJavascript("(function(){if(window._pgSetupHook||typeof selectModel!=='function')return;window._pgSetupHook=true;const original=selectModel;selectModel=function(model){if(typeof loadSession==='function'&&loadSession()>Date.now()&&model==='a5pro'&&AndroidBridge.hasNavigationSoundControl()){saveModel(model);AndroidBridge.startA5Setup(localStorage.getItem('xbj_username')||'');return;}original(model);};})()",null);
+                if(BuildConfig.A5_SETUP_ENABLED && !getIntent().hasExtra("setup_destination") && !getSharedPreferences(Projector360Optimisation.supported(MainActivity.this)?"360_setup":"a5_setup",0).getBoolean("complete",false)) {
+                    try {
+                        view.evaluateJavascript(readAll(getAssets().open("setup-routing.js")), null);
+                    } catch (IOException e) {
+                        Log.w(TAG, "Could not connect projector setup", e);
+                    }
                 }
                 Uri uri = Uri.parse(url);
+                if (trusted(uri) && Projector360Optimisation.supported(MainActivity.this)) {
+                    android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+                    String scale = Float.toString(1f / metrics.density);
+                    String viewport = "width=" + metrics.widthPixels + ", initial-scale=" + scale
+                            + ", maximum-scale=" + scale + ", user-scalable=no, viewport-fit=cover";
+                    view.evaluateJavascript("(function(){let m=document.querySelector('meta[name=viewport]');if(m)m.content='" + viewport + "';})()", null);
+                }
                 if (!trusted(uri) || !isCataloguePage(url)) return;
                 try {
                     view.evaluateJavascript(readAll(getAssets().open("projector-sidebar.js")), null);
@@ -280,7 +299,7 @@ public class MainActivity extends AppCompatActivity {
     private void openCompletedSetupDestination(String destination) {
         if(webView==null)return;
         String route="entertainment".equals(destination)?"setView('entertainment');if(!entertainmentIsUnlocked())openEntOverlay();":"setView('home');";
-        webView.evaluateJavascript("(function(){let n=0;let t=setInterval(()=>{if(++n>120){clearInterval(t);return;}if(typeof loadSession==='function'&&loadSession()&&typeof enterShell==='function'){clearInterval(t);document.getElementById('lock').classList.add('hidden');document.getElementById('projectorWelcome')?.classList.add('hidden');saveModel('a5pro');enterShell('home');"+route+"}},500)})()",null);
+        webView.evaluateJavascript("(function(){let n=0;let t=setInterval(()=>{if(++n>120){clearInterval(t);return;}if(typeof loadSession==='function'&&loadSession()&&typeof enterShell==='function'){clearInterval(t);document.getElementById('lock').classList.add('hidden');document.getElementById('projectorWelcome')?.classList.add('hidden');saveModel('"+(Projector360Optimisation.supported(this)?"360":"a5pro")+"');enterShell('home');"+route+"}},500)})()",null);
     }
 
     private static boolean isCataloguePage(String url) {
@@ -895,6 +914,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        Projector360Display.afterInstall(this);
         // Deliberately NOT re-checking canRequestPackageInstalls() here. On
         // this firmware it can still report the old "denied" result for a
         // moment right after returning from Settings, even though the toggle
@@ -939,7 +959,7 @@ public class MainActivity extends AppCompatActivity {
         } else if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
-            if(android.os.Build.DEVICE.startsWith("pioneer5") && getSharedPreferences("projector_optimisation",0).getBoolean("close_apps_on_exit",false)) {
+            if((android.os.Build.DEVICE.startsWith("pioneer5") || Projector360Optimisation.supported(this)) && getSharedPreferences("projector_optimisation",0).getBoolean("close_apps_on_exit",false)) {
                 new Thread(() -> {try(ProjectorCare care=new ProjectorCare(getApplicationContext())) {care.freeRam();}catch(Exception e){Log.w(TAG,"Exit cleanup could not complete",e);}},"ExitCleanup").start();
             }
             super.onBackPressed();

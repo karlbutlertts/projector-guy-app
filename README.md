@@ -103,3 +103,7 @@ If the earlier **Projector Guy Picture Boot Helper** is installed, uninstall it 
 ## Restart A5 Pro setup (2.15.7)
 
 On the A5 Pro, open Preferences → Run setup again → Start. This reopens the guide even after completion without clearing activation, app data or saved projector settings. Changes chosen inside the guide still apply normally. Older app versions must update first; this option is not shown on other projector models or in a plain browser.
+
+## XBJ 360 activation setup (2.15.11)
+
+After activation, select XBJ 360 to open Choose apps → Get ready → Enjoy, matching the A5 flow with model-specific apps and reversible 360 improvements. Verified Black Edition H723 and known Android 14 360 firmware are supported; unrelated firmware is excluded. Existing owners can use Set up my 360 in the sidebar. Completed setup stays completed on ordinary launches. The 360 app viewport matches A5 scaling without changing system display density.

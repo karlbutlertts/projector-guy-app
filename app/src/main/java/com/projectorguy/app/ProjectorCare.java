@@ -28,7 +28,7 @@ final class ProjectorCare implements AutoCloseable {
  }
  @Override public synchronized void close(){if(adb!=null)try{adb.close();}catch(Exception ignored){}adb=null;}
  Set<String> protectedPackages(){
-  Set<String> result=new HashSet<>(Arrays.asList(context.getPackageName(),"com.projectorguy.app","com.projectorguy.app.localtest","com.android.systemui","com.android.settings","com.android.tv.settings","com.esaba.downloader"));
+  Set<String> result=new HashSet<>(Arrays.asList(context.getPackageName(),"com.projectorguy.app","com.projectorguy.app.localtest","com.android.systemui","com.android.settings","com.android.tv.settings","com.esaba.downloader","com.oranth.accessibility","com.mylove.store"));
   PackageManager pm=context.getPackageManager();
   Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
   for(ResolveInfo r:pm.queryIntentActivities(home,PackageManager.MATCH_DEFAULT_ONLY))if(r.activityInfo!=null)result.add(r.activityInfo.packageName);
@@ -42,7 +42,8 @@ final class ProjectorCare implements AutoCloseable {
   return out;
  }
  static boolean hasProcess(String ps,String pkg){for(String line:ps.split("\\n")){String n=line.trim();if(n.equals(pkg)||n.startsWith(pkg+":"))return true;}return false;}
- String processes()throws Exception{return root("ps -A -o NAME");}
+ String maintenance(String cmd)throws Exception{if(!Projector360Optimisation.supported(context))return root(cmd);if(adb==null)adb=new LocalAdb(context);return adb.shell(cmd);}
+ String processes()throws Exception{return maintenance("ps -A -o NAME");}
  JSONObject readings()throws Exception{
   ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();((ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);
   StatFs f=new StatFs(Environment.getDataDirectory().getAbsolutePath());
@@ -84,11 +85,11 @@ final class ProjectorCare implements AutoCloseable {
  interface Progress { void update(String message,int done,int total); }
  String freeRam()throws Exception{return freeRam((m,d,t)->{});}
  String freeRam(Progress progress)throws Exception{
-  if(!Build.DEVICE.startsWith("pioneer5"))throw new IOException("Background cleanup is supported on A5 Pro only");
-  if(!root("id").contains("uid=0"))throw new IOException("Root access is unavailable");
+  if(!Build.DEVICE.startsWith("pioneer5")&&!Projector360Optimisation.supported(context))throw new IOException("Background cleanup is unavailable on this projector");
+  if(!Projector360Optimisation.supported(context)&&!root("id").contains("uid=0"))throw new IOException("Root access is unavailable");
   String before=processes();List<String> candidates=eligible();int attempted=0;
   int index=0;progress.update("Checking background apps…",0,candidates.size());
-  for(String pkg:candidates){if(hasProcess(before,pkg)){root("am kill --user 0 "+quote(pkg));attempted++;}progress.update("Checking background apps",++index,candidates.size());}
+  for(String pkg:candidates){if(hasProcess(before,pkg)){maintenance("am kill --user 0 "+quote(pkg));attempted++;}progress.update("Checking background apps",++index,candidates.size());}
   Thread.sleep(600);String after=processes();int closed=0;
   for(String pkg:candidates)if(hasProcess(before,pkg)&&!hasProcess(after,pkg))closed++;
   return closed+" app process"+(closed==1?"":"es")+" closed. "+(attempted-closed)+" app"+(attempted-closed==1?" was":"s were")+" kept by Android. RAM availability changes as apps run.";

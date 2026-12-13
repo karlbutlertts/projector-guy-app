@@ -11,6 +11,7 @@ final class ProjectorOptimisation {
  private Switch touchSwitch;
  private android.app.ProgressDialog speedProgress;
  void show(String model) {
+  if("360".equals(model) && Projector360Optimisation.supported(activity)){new Projector360Optimisation(activity).show();return;}
   if (busy.get()) { Toast.makeText(activity, "Optimisation is already running.", Toast.LENGTH_SHORT).show(); return; }
   if (!Build.DEVICE.startsWith("pioneer5") || !"a5pro".equals(model)) {
    showPerformance(model);
