@@ -35,7 +35,7 @@ public class A5SetupActivity extends Activity {
    startActivity(new Intent(this,MainActivity.class).putExtra("setup_destination","home"));finish();return;
   }
   getWindow().getDecorView().setSystemUiVisibility(5894);
-  web=new WebView(this);setContentView(web);if(is360()){web.setFocusableInTouchMode(true);web.requestFocus();}
+  web=new WebView(this);setContentView(web);web.setFocusableInTouchMode(true);web.requestFocus();
   web.setBackgroundColor(0xff0b1527);
   web.getSettings().setDefaultTextEncodingName("UTF-8");
   web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
@@ -161,10 +161,10 @@ public class A5SetupActivity extends Activity {
  }
  @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
   int key=event.getKeyCode();
-  if(BuildConfig.DEBUG)android.util.Log.i("PG360Keys","key="+key+" action="+event.getAction());
-  if(is360()&&(key==19||key==20||key==21||key==22||key==23||key==66)&&event.getAction()==android.view.KeyEvent.ACTION_UP)return true;
-  if(is360()&&web!=null){
-   if(key==android.view.KeyEvent.KEYCODE_DPAD_CENTER||key==android.view.KeyEvent.KEYCODE_ENTER){if(event.getRepeatCount()==0)web.evaluateJavascript("(function(){var e=document.activeElement;if(!e||!e.matches('button,input'))e=document.querySelector('.pg-actions .primary')||document.querySelector('button');if(e){if(e.type==='checkbox'){e.checked=!e.checked;e.dispatchEvent(new Event('change',{bubbles:true}));}else e.click();}return {tag:e&&e.tagName,action:e&&e.dataset.act};})()",r->{if(BuildConfig.DEBUG)android.util.Log.i("PG360Keys","target="+r);});return true;}
+  if(BuildConfig.DEBUG)android.util.Log.i("PGSetupKeys","key="+key+" action="+event.getAction());
+  if((key==19||key==20||key==21||key==22||key==23||key==66)&&event.getAction()==android.view.KeyEvent.ACTION_UP)return true;
+  if(web!=null){
+   if(key==android.view.KeyEvent.KEYCODE_DPAD_CENTER||key==android.view.KeyEvent.KEYCODE_ENTER){if(event.getRepeatCount()==0)web.evaluateJavascript("(function(){var e=document.activeElement;if(!e||!e.matches('button,input'))e=document.querySelector('.pg-actions .primary')||document.querySelector('button');if(e){if(e.type==='checkbox'){e.checked=!e.checked;e.dispatchEvent(new Event('change',{bubbles:true}));}else e.click();}return {tag:e&&e.tagName,action:e&&e.dataset.act};})()",r->{if(BuildConfig.DEBUG)android.util.Log.i("PGSetupKeys","target="+r);});return true;}
    String direction=key==19?"ArrowUp":key==20?"ArrowDown":key==21?"ArrowLeft":key==22?"ArrowRight":null;
    if(direction!=null){web.evaluateJavascript("(function(){var e=document.activeElement;if(!e||e===document.body){e=document.querySelector('.pg-actions .primary')||document.querySelector('button');if(e)e.focus();}if(e)e.dispatchEvent(new KeyboardEvent('keydown',{key:'"+direction+"',bubbles:true,cancelable:true}));})()",null);return true;}
   }return super.dispatchKeyEvent(event);
