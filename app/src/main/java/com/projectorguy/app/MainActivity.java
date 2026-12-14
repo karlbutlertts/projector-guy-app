@@ -262,6 +262,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!trusted(uri) || !isCataloguePage(url)) return;
                 try {
                     view.evaluateJavascript(readAll(getAssets().open("projector-sidebar.js")), null);
+                    view.evaluateJavascript(readAll(getAssets().open("centred-home.js")), null);
                 } catch (IOException e) {
                     Log.w(TAG, "Could not load projector sidebar controls", e);
                 }
