@@ -69,6 +69,10 @@ public class MainActivity extends AppCompatActivity {
             "https://raw.githubusercontent.com/karlbutlertts/xbj-apk-store/main/apks/";
 
     private WebView webView;
+    private boolean activityResumed;
+    private boolean rendererLost;
+    private boolean recoveryQueued;
+    private int rendererRecoveryAttempts;
     private LocalRemoteServer localRemoteServer;
     private View updateOverlay;
     private TextView updateStatusText;
@@ -120,6 +124,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        rendererRecoveryAttempts = savedInstanceState == null ? 0 : savedInstanceState.getInt("rendererRecoveryAttempts", 0);
         if (savedInstanceState != null) {
             awaitingInstallPermission = savedInstanceState.getBoolean("awaitingInstallPermission", false);
             String path = savedInstanceState.getString("pendingInstallFile");
@@ -181,6 +186,7 @@ public class MainActivity extends AppCompatActivity {
         // The 360 reports 213 dpi for its 1280x720 panel; use the A5's
         // one-CSS-pixel-per-panel-pixel layout only inside this WebView.
         if (Projector360Optimisation.supported(this)) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
             s.setUseWideViewPort(true);
             s.setLoadWithOverviewMode(true);
             webView.setInitialScale(Math.round(100f / getResources().getDisplayMetrics().density));
@@ -216,8 +222,23 @@ public class MainActivity extends AppCompatActivity {
                     (path.startsWith("/android_asset/www/") || (BuildConfig.DEBUG && path.startsWith("/android_asset/sidebar/")));
             }
             @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                if (!Projector360Optimisation.supported(MainActivity.this)) return false;
+                Log.w(TAG, "360 renderer closed; crashed=" + detail.didCrash());
+                rendererLost = true;
+                rendererRecoveryAttempts++;
+                if (view.getParent() instanceof android.view.ViewGroup)
+                    ((android.view.ViewGroup) view.getParent()).removeView(view);
+                if (webView == view) webView = null;
+                view.destroy();
+                getWindow().getDecorView().post(MainActivity.this::recoverRendererIfReady);
+                return true;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                rendererRecoveryAttempts = 0;
                 if(BuildConfig.A5_SETUP_ENABLED && getIntent().hasExtra("setup_destination")) {
                     openCompletedSetupDestination(getIntent().getStringExtra("setup_destination"));
                 }
@@ -230,6 +251,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 Uri uri = Uri.parse(url);
                 if (trusted(uri) && Projector360Optimisation.supported(MainActivity.this)) {
+                    try { view.evaluateJavascript(readAll(getAssets().open("360-performance.js")), null); }
+                    catch (IOException e) { Log.w(TAG, "Could not apply lightweight 360 graphics", e); }
                     android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
                     String scale = Float.toString(1f / metrics.density);
                     String viewport = "width=" + metrics.widthPixels + ", initial-scale=" + scale
@@ -268,7 +291,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        if (savedInstanceState != null) {
+        if (savedInstanceState != null && !savedInstanceState.getBoolean("rendererLost", false)) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(START_URL);
@@ -483,6 +506,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void hideUpdateOverlay() {
         updateOverlay.setVisibility(View.GONE);
+        updateOverlay.post(this::recoverRendererIfReady);
     }
 
     private void promptForUpdate(String apkUrl) {
@@ -952,8 +976,38 @@ public class MainActivity extends AppCompatActivity {
         return files.isEmpty() ? null : files;
     }
 
+    private void recoverRendererIfReady() {
+        if (!rendererLost || !activityResumed || recoveryQueued || isFinishing() || isDestroyed()
+                || awaitingInstallerReturn || awaitingInstallPermission || installFlowBusy()) return;
+        recoveryQueued = true;
+        if (rendererRecoveryAttempts > 2) {
+            new AlertDialog.Builder(this).setTitle("Reopen the app screen")
+                    .setMessage("Android closed the screen to free memory. Your activation and settings are saved.")
+                    .setPositiveButton("Try again", (d, w) -> { rendererRecoveryAttempts = 0; recreate(); })
+                    .setNegativeButton("Close", (d, w) -> finish()).setCancelable(false).show();
+        } else recreate();
+    }
+
+    @Override
+    protected void onPause() {
+        activityResumed = false;
+        if (webView != null && Projector360Optimisation.supported(this)) {
+            webView.evaluateJavascript("document.documentElement.classList.add('pg-360-background')", null);
+            webView.onPause();
+        }
+        // Do not pause global WebView timers: setup and native installation must keep running.
+        super.onPause();
+    }
+
     @Override
     protected void onDestroy() {
+        activityResumed = false;
+        if (webView != null && Projector360Optimisation.supported(this)) {
+            if (webView.getParent() instanceof android.view.ViewGroup)
+                ((android.view.ViewGroup) webView.getParent()).removeView(webView);
+            webView.destroy();
+            webView = null;
+        }
         if (localRemoteServer != null) localRemoteServer.stop();
         super.onDestroy();
     }
@@ -961,6 +1015,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
+        if (webView != null && Projector360Optimisation.supported(this)) {
+            webView.onResume();
+            webView.evaluateJavascript("document.documentElement.classList.remove('pg-360-background')", null);
+        }
         Projector360Display.afterInstall(this);
         if (awaitingInstallPermission) {
             awaitingInstallPermission = false;
@@ -982,6 +1041,7 @@ public class MainActivity extends AppCompatActivity {
             awaitingInstallerReturn = false;
             hideUpdateOverlay();
         }
+        recoverRendererIfReady();
     }
 
     @Override
@@ -1012,6 +1072,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (webView != null) webView.saveState(outState);
+        outState.putBoolean("rendererLost", rendererLost);
+        outState.putInt("rendererRecoveryAttempts", rendererRecoveryAttempts);
         outState.putBoolean("awaitingInstallPermission", awaitingInstallPermission);
         if (pendingUpdateApk != null) outState.putString("pendingInstallFile", pendingUpdateApk.getAbsolutePath());
         if (pendingUpdateSplitApks != null) {
